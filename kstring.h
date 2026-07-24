@@ -198,13 +198,38 @@ static inline int kputsn_(const void *p, int l, kstring_t *s)
 	return l;
 }
 
+/* Two-digit decimal lookup table, e.g. digit_pairs[47*2..47*2+1] == "47".
+ * Used by kputw() to convert two decimal digits per iteration instead of
+ * one, halving the number of division/modulo operations on the hot path. */
+static const char kputw_digit_pairs[201] =
+	"00010203040506070809"
+	"10111213141516171819"
+	"20212223242526272829"
+	"30313233343536373839"
+	"40414243444546474849"
+	"50515253545556575859"
+	"60616263646566676869"
+	"70717273747576777879"
+	"80818283848586878889"
+	"90919293949596979899";
+
 static inline int kputw(int c, kstring_t *s)
 {
 	char buf[16];
 	int i, l = 0;
 	unsigned int x = c;
 	if (c < 0) x = -x;
-	do { buf[l++] = x%10 + '0'; x /= 10; } while (x > 0);
+	while (x >= 100) {
+		unsigned int r = (x % 100) * 2;
+		x /= 100;
+		buf[l++] = kputw_digit_pairs[r + 1];
+		buf[l++] = kputw_digit_pairs[r];
+	}
+	if (x >= 10) {
+		unsigned int r = x * 2;
+		buf[l++] = kputw_digit_pairs[r + 1];
+		buf[l++] = kputw_digit_pairs[r];
+	} else buf[l++] = x + '0';
 	if (c < 0) buf[l++] = '-';
 	if (s->l + l + 1 >= s->m) {
 		char *tmp;
